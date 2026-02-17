@@ -1,0 +1,7 @@
+[project]
+name = "weatherlab"
+version = "1"
+dependencies = [
+  "requests",
+  "PySide6"
+]
