@@ -23,7 +23,7 @@ class WeatherData:
         # Format the coordinates to 4 decimal places max but remove trailing 0s
         formatted_latitude: str = str(round(latitude, 4))
         formatted_longitude: str = str(round(longitude, 4))
-        formatted_url: str = f"https://api.weather.gov/points/{formatted_latitude},{formatted_longitude}"
+        formatted_url: str = f"https://api.weather.gov/points/{formatted_latitude},{formatted_longitude}" # Make sure it's correct from csv file
         try:
             # Make a request for the location data as a nested dictionary
             location: dict = cls.api_request(formatted_url)
