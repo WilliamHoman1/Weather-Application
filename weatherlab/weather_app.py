@@ -5,6 +5,9 @@ from PySide6.QtWidgets import (
     QLineEdit, QPushButton, QSplitter, QLabel
 )
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QPixmap
+import requests
+
 
 class WeatherApp:
     """Controls the weather application itself.
@@ -63,7 +66,8 @@ class WeatherApp:
         else:
             header = name
         short = period["shortForecast"]
-        detailed = period["detailedForecast"]
+        detailed_raw = period["detailedForecast"]
+        detailed = detailed_raw.replace(". ", ".\n")
         direction_emojis = {
             "N": "⬆️",
             "S": "⬇️",
@@ -117,8 +121,9 @@ class WeatherWindow(QWidget):
         self.terminal_box.setReadOnly(True)
         # Welcome instructions
         self.terminal_box.setPlainText(
-"""Welcome to Weather Application!
-        
+"""Welcome to the Weather Application!
+        ☀️  ⛅  🌧️  ⛈️  ❄️
+
 Enter location in format:
 City, State
         
@@ -171,35 +176,162 @@ Atlanta, Georgia
 
         # Event
         self.enter_button.clicked.connect(self.handle_input)
+        # Periods of time
 
+        self.periods = []
+        self.current_city = ""
+        self.current_state = ""
+        self.current_mode = "location"  # location, main_menu, forecast_menu
 
     def handle_input(self):
-        """Handles user input and loads forecast if city/state is provided."""
+        """Handles user input and manages menu navigation."""
 
         user_text = self.input_box.text().strip()
 
         if not user_text:
-            return  # Ignore empty input
+            return
 
-        # Expect format: City, State
-        if "," in user_text:
-            parts = user_text.split(",", 1)
-            city = parts[0].strip()
-            state = parts[1].strip()
+
+        # Location entry query
+        if self.current_mode == "location":
+
+            if "," not in user_text:
+                self.terminal_box.append("Please enter in format: City, State")
+                self.input_box.clear()
+                return
+
+            city, state = user_text.split(",", 1)
+            city = city.strip()
+            state = state.strip()
 
             periods = WeatherApp().load_forecast(city, state)
 
             if not periods:
                 self.terminal_box.append("No forecast found for that location.")
+                self.input_box.clear()
+                return
+
+            # Save state
+            self.periods = periods
+            self.current_city = city
+            self.current_state = state
+            self.current_mode = "main_menu"
+
+            self.terminal_box.append(
+                f"🌃 City found: {city}, {state}\n\n"
+                "Type a number and press Enter:\n"
+                "1. View Forecasts\n"
+                "2. Change Location\n"
+            )
+
+            self.input_box.clear()
+            return
+
+
+        # Main menu
+        if self.current_mode == "main_menu":
+
+            if user_text == "1":
+                self.show_forecast_menu()
+
+            elif user_text == "2":
+                self.current_mode = "location"
+                self.terminal_box.append("\nEnter new City, State:")
+
             else:
-                first = periods[0]
-                formatted = WeatherApp().format_forecast(first)
+                self.terminal_box.append("Invalid option. Please enter 1 or 2.")
+
+            self.input_box.clear()
+            return
+
+        # Chose day of forecast
+        if self.current_mode == "forecast_menu":
+
+            if not user_text.isdigit():
+                self.terminal_box.append("Please enter a valid number.")
+                self.input_box.clear()
+                return
+
+            choice = int(user_text)
+
+            # Select forecast logic
+            if 1 <= choice <= len(self.periods):
+
+                selected = self.periods[choice - 1]
+                formatted = WeatherApp().format_forecast(selected)
                 self.forecast_box.setPlainText(formatted)
 
-                # Update status (city + emoji placeholder)
-                self.status_box.setPlainText(f"{city} ⛅")
+                # Update image + emoji status
+                self.update_status(selected)
+                self.show_image(selected)
 
-        else:
-            self.terminal_box.append("Please enter in format: City, State")
+                self.terminal_box.append(
+                    "\nForecast selected.\n"
+                    "Select another forecast or:\n"
+                    f"{len(self.periods) + 1}. Back to Main Menu"
+                )
 
-        self.input_box.clear()
+            # Back to main menu
+            elif choice == len(self.periods) + 1:
+
+                self.current_mode = "main_menu"
+                self.terminal_box.append(
+                    "\nMain Menu:\n"
+                    "1. View Forecasts\n"
+                    "2. Change Location\n"
+                )
+
+            else:
+                self.terminal_box.append("Invalid option.")
+
+            self.input_box.clear()
+            return
+
+    def show_forecast_menu(self):
+        """Displays menu of available weather forecast periods, retrieved from
+        the Weather.gov API."""
+        self.current_mode = "forecast_menu"
+
+        menu_text = "Select one of the forecasts:\n"
+        for i, period in enumerate(self.periods):
+            menu_text += f"{i + 1}. {period['name']}\n"
+
+        menu_text += f"{len(self.periods) + 1}. Back to Main Menu\n"
+
+        self.terminal_box.append(menu_text)
+
+    def show_image(self, period):
+        """Shows image to go along with weather information.
+        Includes exception handling if Weather.gov API is down."""
+        icon_url = period.get("icon")
+        if not icon_url:
+            return
+
+        try:
+            response = requests.get(icon_url)
+            pixmap = QPixmap()
+            pixmap.loadFromData(response.content)
+            self.image_box.setPixmap(pixmap)
+        except Exception:
+            self.image_box.setText("Image could not be loaded.")
+
+    def update_status(self, period):
+        """Updates weather status by displaying emoji"""
+        short = period.get("shortForecast", "").lower()
+
+        emoji_map = {
+            "sunny": "☀️",
+            "rain": "🌧️",
+            "thunder": "⛈️",
+            "snow": "❄️",
+            "cloud": "☁️",
+            "sleet": "🧊"
+        }
+
+        emoji = "⛅"
+        for key in emoji_map:
+            if key in short:
+                emoji = emoji_map[key]
+                break
+
+        self.status_box.setPlainText(f"{emoji} {self.current_city} {emoji}")
