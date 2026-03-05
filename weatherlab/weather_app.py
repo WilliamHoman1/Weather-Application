@@ -5,7 +5,7 @@ from PySide6.QtWidgets import (
     QLineEdit, QPushButton, QSplitter, QLabel
 )
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QPixmap, QFont
 import requests
 
 
@@ -53,6 +53,9 @@ class WeatherApp:
 
         return weather.forecast["properties"]["periods"]
 
+class ForecastFormatter:
+    """Handles formatting of weather forecast information."""
+
     def format_forecast(self, period):
         """Formats a single forecast period into a display string."""
 
@@ -68,6 +71,7 @@ class WeatherApp:
         short = period["shortForecast"]
         detailed_raw = period["detailedForecast"]
         detailed = detailed_raw.replace(". ", ".\n")
+        # Added emojis for wind direction to meet requirements
         direction_emojis = {
             "N": "⬆️",
             "S": "⬇️",
@@ -106,8 +110,10 @@ class WeatherWindow(QWidget):
     """GUI window for the weather application."""
 
     def __init__(self):
+        """Initialize the window."""
         super().__init__()
-
+        self.weather_app = WeatherApp()
+        self.formatter = ForecastFormatter()
         self.setWindowTitle("Weather Application")
 
         # Main layout
@@ -152,7 +158,7 @@ Atlanta, Georgia
         right_splitter.addWidget(self.image_box)
         right_splitter.addWidget(self.status_box)
 
-            # Add to top splitter
+        # Add to top splitter
         top_splitter.addWidget(self.terminal_box)
         top_splitter.addWidget(right_splitter)
 
@@ -167,6 +173,13 @@ Atlanta, Georgia
 
         input_layout.addWidget(self.input_box)
         input_layout.addWidget(self.enter_button)
+
+        # Increase size of decorative text box where city is displayed
+        font = QFont()
+        font.setPointSize(18)
+        font.setBold(True)
+        self.status_box.setFont(font)
+        self.status_box.setAlignment(Qt.AlignCenter)
 
         # Added to main layout
         main_layout.addWidget(top_splitter)
@@ -194,7 +207,7 @@ Atlanta, Georgia
 
         # Location entry query
         if self.current_mode == "location":
-
+        # Has to be separated by comma
             if "," not in user_text:
                 self.terminal_box.append("Please enter in format: City, State")
                 self.input_box.clear()
@@ -204,7 +217,7 @@ Atlanta, Georgia
             city = city.strip()
             state = state.strip()
 
-            periods = WeatherApp().load_forecast(city, state)
+            periods = self.weather_app.load_forecast(city, state)
 
             if not periods:
                 self.terminal_box.append("No forecast found for that location.")
@@ -216,7 +229,7 @@ Atlanta, Georgia
             self.current_city = city
             self.current_state = state
             self.current_mode = "main_menu"
-
+            # Asks user to view forecasts or change location
             self.terminal_box.append(
                 f"🌃 City found: {city}, {state}\n\n"
                 "Type a number and press Enter:\n"
@@ -258,7 +271,7 @@ Atlanta, Georgia
             if 1 <= choice <= len(self.periods):
 
                 selected = self.periods[choice - 1]
-                formatted = WeatherApp().format_forecast(selected)
+                formatted = self.formatter.format_forecast(selected)
                 self.forecast_box.setPlainText(formatted)
 
                 # Update image + emoji status
@@ -334,4 +347,7 @@ Atlanta, Georgia
                 emoji = emoji_map[key]
                 break
 
+        # Displays city with emojis
         self.status_box.setPlainText(f"{emoji} {self.current_city} {emoji}")
+        self.status_box.setAlignment(Qt.AlignCenter)
+        self.status_box.setFont(QFont("Arial", 30))
